@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -36,6 +37,13 @@ public partial class JikkenCommentStream
     public bool playMainStoryIntro = true;
     [InspectorName("デバッグ：Spaceでコメント送り")] public bool debugSpaceSkipComments = true;
     [Min(0.01f), InspectorName("配信開始の表示秒数")] public float broadcastTitleSeconds = 2f;
+    [SerializeField, Min(0.1f), InspectorName("流れるコメントの文字サイズ倍率")]
+    private float scrollingCommentFontScale = 1.6f;
+    [SerializeField, Min(0.01f), InspectorName("流れるコメントの通過秒数")]
+    private float scrollingCommentTravelSeconds = 4f;
+    [SerializeField, Min(0f), InspectorName("流れるコメントの上端からの距離")]
+    [Tooltip("数値を大きくすると下に移動します。再生中の変更は流れているコメントにも反映されます。")]
+    private float scrollingCommentTopOffset = 154f;
     public MainStoryLine[] mainStoryLines =
     {
         new MainStoryLine("なんとか遊園地に忍ことが出来た", true, 2f),
@@ -268,7 +276,8 @@ public partial class JikkenCommentStream
             }
             return true;
         }
-        if (!mainStoryTitleVisible && !popupRoot.activeSelf && mainStoryTimer > 0f)
+        if (!mainStoryTitleVisible && !IsScrollingViewerComment(mainStoryLines[mainStoryLineIndex]) &&
+            !popupRoot.activeSelf && mainStoryTimer > 0f)
             ShowMainStoryLinePopup(mainStoryLines[mainStoryLineIndex]);
         if (debugSpaceSkipComments && Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame)
         {
@@ -340,7 +349,13 @@ public partial class JikkenCommentStream
         }
         else
             AddTutorialHistoryComment(sender + "：" + line.text, normalTextColor);
-        ShowMainStoryLinePopup(line);
+        if (IsScrollingViewerComment(line))
+        {
+            popupRoot.SetActive(false);
+            StartCoroutine(ScrollViewerComment(line.text, mainStoryLineIndex - 4));
+        }
+        else
+            ShowMainStoryLinePopup(line);
         if (line.showEscapeGoal && ActivateEscapeGoal())
         {
             activeWorldTaskGuidance = "脱出せよ";
@@ -352,6 +367,45 @@ public partial class JikkenCommentStream
             escapeTitle.SetActive(true);
             Destroy(escapeTitle, mainStoryTimer);
         }
+    }
+
+    // No.5 and No.6 are the first two viewer comments in the main story.
+    private bool IsScrollingViewerComment(MainStoryLine line) =>
+        (mainStoryLineIndex == 4 || mainStoryLineIndex == 5) && !line.player && line.taskId == 0;
+
+    private IEnumerator ScrollViewerComment(string message, int row)
+    {
+        float travelSeconds = Mathf.Max(0.01f, scrollingCommentTravelSeconds);
+        float scrollingFontSize = fontSize * scrollingCommentFontScale;
+        RectTransform canvasRect = (RectTransform)popupRoot.transform.parent;
+        TextMeshProUGUI label = CreateTextObject("Scrolling Viewer Comment", canvasRect,
+            message, scrollingFontSize, Color.white).GetComponent<TextMeshProUGUI>();
+        label.raycastTarget = false;
+        label.fontStyle = FontStyles.Bold;
+        label.outlineWidth = 0f;
+        Material fontMaterial = label.fontMaterial;
+        if (fontMaterial.HasProperty(ShaderUtilities.ID_FaceDilate))
+        {
+            float faceDilate = fontMaterial.GetFloat(ShaderUtilities.ID_FaceDilate);
+            fontMaterial.SetFloat(ShaderUtilities.ID_FaceDilate, faceDilate + 0.08f);
+            label.UpdateMeshPadding();
+        }
+
+        RectTransform rect = label.rectTransform;
+        rect.anchorMin = rect.anchorMax = Vector2.one;
+        rect.pivot = new Vector2(0f, 1f);
+        rect.sizeDelta = new Vector2(label.preferredWidth + 16f, scrollingFontSize * 1.5f);
+        float elapsed = 0f;
+        while (elapsed < travelSeconds)
+        {
+            label.gameObject.SetActive(!isOpen);
+            float travelWidth = canvasRect.rect.width + rect.sizeDelta.x + 16f;
+            float y = -scrollingCommentTopOffset - row * rect.sizeDelta.y;
+            rect.anchoredPosition = new Vector2(8f - travelWidth * (elapsed / travelSeconds), y);
+            yield return null;
+            if (!isOpen) elapsed += Time.deltaTime;
+        }
+        Destroy(label.gameObject);
     }
 
     private void ShowMainStoryLinePopup(MainStoryLine line, float duration = -1f)

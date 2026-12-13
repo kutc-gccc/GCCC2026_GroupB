@@ -1,8 +1,12 @@
 # Codex共有メモ
 
-最終確認：2026-10-29。このプロジェクトの別チャット向け。会話全文の再取得は不要。現物の変更が優先。
+作業ツリー最終確認：2026-11-29。実装情報は各項目の確認時点。このプロジェクトの別チャット向け。会話全文の再取得は不要。現物の変更が優先。
 
 ## 次のチャットへ（現在の優先事項）
+
+- 本編コメントの試験表示：No.5「うぽつです」とNo.6「初見です」だけ、画面上部を枠・縁取りなしの太めの白文字で右から左へ流す。`JikkenCommentStream` のInspectorで文字サイズ倍率（1.6）、通過秒数（4）、上端からの距離（154）を調整。距離を増やすと下がり、流れている最中にも反映。Unity再生未確認。
+
+- 2026-11-29の作業再開時点：`main` のHEADは `b9bfaa9`（`origin/main` と同じ）。ディスク上の未コミット変更は本編 `jikkennsupace.unity` と `SubjiNotoSansJP SDF.asset`、`NotoSansJP-VariableFont_wght SDF.asset`。`Assets/_Recovery/0 (6).unity` と対応する `.meta` は未追跡。Unity上の未保存編集・再生状態は未確認。
 
 - 最優先の未確認：ドリンク使用不可の再報告を受け、左クリックから選択枠へ直接使用する修正済みだが成功未確認。敵の大小差も実機未確認。直近依頼はID12クリア表示が消えてから「脱出せよ」を表示する変更（実装・コンパイル済み）。詳細は末尾の現行状態を参照。
 
@@ -119,7 +123,7 @@
 - 敵の見た目：SubjiEnemyChase.ApplyAppearanceAndColliderでSprites/Defaultの共有Material・白を適用。保存済み本編・Tutorialの敵43体ずつはlocalScale=(1.5,1.5,1)、親込み1.95を確認。CreateEnemyは非アクティブの既存Enemyも再利用。ApplyUniformScaleは実行中の親なし敵を同シーンのEnemiesへ所属させ、再有効化・親変更時もlocalScaleを統一。大小差の実機解消は未確認。
 - タスクバー重複：本編・TutorialのItemSlotCanvas (1)を非アクティブ化し、ItemSlotCanvasだけを使用。重複枠がドリンクを覆っていたため。勝手に重複側を再有効化しない。DrinkItemControllerは初期化・入手時の色を白、不透明度1へ設定。
 - ドリンク使用【要再生確認】：ユーザーから使用不可の再報告あり。最新修正ではItemSlotSelectorの左クリックで同じCanvasのDrinkItemController.TryUseDrink(slots[selectedIndex])を直接呼ぶ。選択枠直下の有効なDrinkIconを参照し、4秒スタミナ消費停止・アイコン非表示。旧イベント購読による使用と使用時の番号辞書参照は撤去。入手用キャッシュはselector.Slots順。修正後の使用成功は未確認。直近控え：Backups/before_direct_drink_use_*。
-- E操作中ライト：SubjiPlayerMovement.UpdateSlotLightはinteractionMovementLockedで早期終了しない。移動停止中もマウス追従・左点灯・右消灯を許可。メッセージ画面・ゲーム停止時の制限は維持。
+- ライトの向き（2026-11-29、当面採用）：`SubjiPlayerMovement.FixedUpdate` で移動制限適用後の移動方向を記録し、停止中は最後の向きを維持。ライト枠で左クリック点灯・右クリック消灯。E操作中も点灯・消灯可。C#コンパイル成功、Unity再生未確認。
 - 最新検証：コンパイル成功（既存警告4件）。No.1～109の本文・話者と追加15件の時間・待機設定を原本・コード・シーンで照合済み。Unity再生でのドリンク使用、敵サイズ、E操作中ライト、ID12達成表示→脱出の順番は未確認。未コミット・Unity未保存変更を破棄しない。
 
 ## クリア画面・通常ライト（2026-10-29、現行）

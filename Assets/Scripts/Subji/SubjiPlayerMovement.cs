@@ -567,14 +567,6 @@ public class SubjiPlayerMovement : MonoBehaviour
             SetLightOn(true);
         if (lightSlotSelected && Mouse.current.rightButton.wasPressedThisFrame)
             SetLightOn(false);
-
-        if (!isLightOn || darknessOverlay == null || Camera.main == null)
-            return;
-
-        Vector2 mouseWorld = Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
-        Vector2 direction = mouseWorld - (Vector2)transform.position;
-        if (direction.sqrMagnitude > 0.0001f)
-            flashlightDirection = direction.normalized;
     }
 
     public void SetLightOn(bool turnOn)
@@ -756,6 +748,10 @@ public class SubjiPlayerMovement : MonoBehaviour
                 playerExtents, interiorMovementArea);
         else if (roadMap != null)
             nextPosition = roadMap.ConstrainToRoad(rb.position, nextPosition, playerExtents);
+
+        Vector2 displacement = nextPosition - rb.position;
+        if (movement != Vector2.zero && displacement.sqrMagnitude > 0.00000001f)
+            flashlightDirection = displacement.normalized;
 
         rb.MovePosition(nextPosition);
     }

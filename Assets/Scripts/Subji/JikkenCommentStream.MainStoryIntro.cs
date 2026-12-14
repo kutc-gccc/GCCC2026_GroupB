@@ -243,22 +243,25 @@ public partial class JikkenCommentStream
         if (mainStoryReaction != null)
         {
             if (isOpen) return true;
-            if (!popupRoot.activeSelf)
-                ShowMainStoryLinePopup(mainStoryReaction, mainStoryReactionTimer);
             mainStoryReactionTimer -= Time.deltaTime;
             if (mainStoryReactionTimer <= 0f || (debugSpaceSkipComments && Keyboard.current != null &&
                 Keyboard.current.spaceKey.wasPressedThisFrame))
             {
                 mainStoryReaction = null;
                 if (mainStoryWaitingCompletion) popupRoot.SetActive(false);
-                else ShowMainStoryLinePopup(mainStoryLines[mainStoryLineIndex]);
             }
             return true;
         }
         if (mainStoryWaitingSelection > 0)
         {
+            if (isOpen) return true;
+            mainStoryAutoAcceptTimer -= Time.deltaTime;
+            if (mainStoryAutoAcceptTimer > 0f) return true;
+            if (!mainStorySelectedTasks.Contains(mainStoryWaitingSelection) && !HasActiveTask())
+                AcceptPhaseTask(mainStoryPendingTaskComment, mainStoryWaitingSelection);
             if (mainStorySelectedTasks.Contains(mainStoryWaitingSelection))
             {
+                if (scrollingTaskCommentCount > 0) return true;
                 mainStoryWaitingSelection = 0;
                 popupPersistent = false;
                 if (!isOpen) AdvanceMainStoryIntro();
@@ -276,7 +279,7 @@ public partial class JikkenCommentStream
             }
             return true;
         }
-        if (!mainStoryTitleVisible && !IsScrollingViewerComment(mainStoryLines[mainStoryLineIndex]) &&
+        if (!mainStoryTitleVisible && mainStoryLines[mainStoryLineIndex].player &&
             !popupRoot.activeSelf && mainStoryTimer > 0f)
             ShowMainStoryLinePopup(mainStoryLines[mainStoryLineIndex]);
         if (debugSpaceSkipComments && Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame)
@@ -342,20 +345,16 @@ public partial class JikkenCommentStream
         bool isTask = line.taskId > 0;
         if (isTask)
         {
-            CreateSelectableTaskComment(line.text, rect => AcceptPhaseTask(rect, line.taskId));
+            mainStoryPendingTaskComment = CreateSelectableTaskComment(line.text, rect => AcceptPhaseTask(rect, line.taskId));
+            mainStoryPendingTaskComment.GetComponent<Button>().interactable = false;
             mainStoryTaskOffered = true;
             introPhaseStep = 5;
-            mainStoryWaitingSelection = line.waitForTaskSelection ? line.taskId : 0;
+            mainStoryWaitingSelection = line.taskId;
+            mainStoryAutoAcceptTimer = 0.5f;
         }
         else
             AddTutorialHistoryComment(sender + "：" + line.text, normalTextColor);
-        if (IsScrollingViewerComment(line))
-        {
-            popupRoot.SetActive(false);
-            StartCoroutine(ScrollViewerComment(line.text, mainStoryLineIndex - 4));
-        }
-        else
-            ShowMainStoryLinePopup(line);
+        ShowMainStoryLinePopup(line);
         if (line.showEscapeGoal && ActivateEscapeGoal())
         {
             activeWorldTaskGuidance = "脱出せよ";
@@ -369,25 +368,28 @@ public partial class JikkenCommentStream
         }
     }
 
-    // No.5 and No.6 are the first two viewer comments in the main story.
-    private bool IsScrollingViewerComment(MainStoryLine line) =>
-        (mainStoryLineIndex == 4 || mainStoryLineIndex == 5) && !line.player && line.taskId == 0;
+    private RectTransform mainStoryPendingTaskComment;
+    private float mainStoryAutoAcceptTimer;
+    private int scrollingCommentRow;
+    private int scrollingTaskCommentCount;
 
-    private IEnumerator ScrollViewerComment(string message, int row)
+    private IEnumerator ScrollViewerComment(string message, int row, Color color, bool isTaskComment = false)
     {
         float travelSeconds = Mathf.Max(0.01f, scrollingCommentTravelSeconds);
         float scrollingFontSize = fontSize * scrollingCommentFontScale;
         RectTransform canvasRect = (RectTransform)popupRoot.transform.parent;
         TextMeshProUGUI label = CreateTextObject("Scrolling Viewer Comment", canvasRect,
-            message, scrollingFontSize, Color.white).GetComponent<TextMeshProUGUI>();
+            message, scrollingFontSize, color).GetComponent<TextMeshProUGUI>();
         label.raycastTarget = false;
+        label.textWrappingMode = TextWrappingModes.NoWrap;
+        label.overflowMode = TextOverflowModes.Overflow;
         label.fontStyle = FontStyles.Bold;
         label.outlineWidth = 0f;
         Material fontMaterial = label.fontMaterial;
         if (fontMaterial.HasProperty(ShaderUtilities.ID_FaceDilate))
         {
             float faceDilate = fontMaterial.GetFloat(ShaderUtilities.ID_FaceDilate);
-            fontMaterial.SetFloat(ShaderUtilities.ID_FaceDilate, faceDilate + 0.08f);
+            fontMaterial.SetFloat(ShaderUtilities.ID_FaceDilate, faceDilate + 0.02f);
             label.UpdateMeshPadding();
         }
 
@@ -395,6 +397,7 @@ public partial class JikkenCommentStream
         rect.anchorMin = rect.anchorMax = Vector2.one;
         rect.pivot = new Vector2(0f, 1f);
         rect.sizeDelta = new Vector2(label.preferredWidth + 16f, scrollingFontSize * 1.5f);
+        if (isTaskComment) scrollingTaskCommentCount++;
         float elapsed = 0f;
         while (elapsed < travelSeconds)
         {
@@ -406,6 +409,7 @@ public partial class JikkenCommentStream
             if (!isOpen) elapsed += Time.deltaTime;
         }
         Destroy(label.gameObject);
+        if (isTaskComment) scrollingTaskCommentCount--;
     }
 
     private void ShowMainStoryLinePopup(MainStoryLine line, float duration = -1f)
@@ -414,7 +418,7 @@ public partial class JikkenCommentStream
         ShowPopup(line.text, popupTextColor, duration >= 0f ? duration : mainStoryTimer,
             isTaskComment: isTask,
             frame: isTask ? null : line.player ? mainStoryPlayerSprite : mainStoryDefaultSprite,
-            keepVisible: mainStoryWaitingSelection > 0);
+            keepVisible: mainStoryWaitingSelection > 0, scroll: !line.player);
         popupSenderLabel.text = !string.IsNullOrEmpty(line.senderName) ? line.senderName :
             line.player ? "プレイヤー" : "リスナー";
     }

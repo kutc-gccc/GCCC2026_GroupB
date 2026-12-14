@@ -377,6 +377,8 @@ public partial class JikkenCommentStream : MonoBehaviour
                 popupRoot.SetActive(false);
         }
 
+        UpdateActiveTaskHeader();
+
         if (autoGenerateComments && !mainStoryIntroRunning)
         {
             timer += Time.deltaTime;
@@ -497,19 +499,40 @@ public partial class JikkenCommentStream : MonoBehaviour
     }
 
     private void ShowPopup(string message, Color color, float duration = -1f,
-        bool isTaskComment = false, Sprite frame = null, bool keepVisible = false)
+        bool isTaskComment = false, Sprite frame = null, bool keepVisible = false, bool scroll = true)
     {
         if (IsTutorialScene || (isOpen && !keepVisible) || popupRoot == null || popupLabel == null)
             return;
 
-        popupFrameImage.sprite = frame != null ? frame :
-            isTaskComment && taskCommentFrame != null ? taskCommentFrame : normalCommentFrame;
-        popupSenderLabel.text = isTaskComment ? "リスナー" : string.Empty;
-        popupLabel.text = message;
-        popupLabel.color = color;
-        popupTimer = duration >= 0f ? duration : popupDuration;
+        if (!scroll)
+        {
+            popupFrameImage.sprite = frame != null ? frame : normalCommentFrame;
+            popupLabel.text = message;
+            popupLabel.color = color;
+            // Keep all player lines at the same size; grow the frame instead of shrinking text.
+            popupLabel.enableAutoSizing = false;
+            popupLabel.fontSize = fontSize;
+            popupLabel.outlineWidth = 0f;
+            popupSenderLabel.outlineWidth = 0f;
+            RectTransform canvasRect = (RectTransform)popupRoot.transform.parent;
+            float maxWidth = Mathf.Max(1f, canvasRect.rect.width - 32f);
+            float preferredWidth = popupLabel.GetPreferredValues(message, Mathf.Infinity, Mathf.Infinity).x;
+            float width = Mathf.Min(maxWidth, Mathf.Max(popupSize.x, (preferredWidth + 12f) / 0.9f));
+            float textWidth = Mathf.Max(1f, width * 0.9f - 4f);
+            float textHeight = popupLabel.GetPreferredValues(message, textWidth, Mathf.Infinity).y;
+            float height = Mathf.Max(popupSize.y, (textHeight + 12f) / 0.39f);
+            ((RectTransform)popupRoot.transform).sizeDelta = new Vector2(width, height);
+            if (activeTaskHeader != null) activeTaskHeader.gameObject.SetActive(false);
+            activeTaskHeaderResumeTime = Time.time + 0.5f;
+            popupTimer = duration >= 0f ? duration : popupDuration;
+            popupPersistent = keepVisible;
+            popupRoot.SetActive(true);
+            return;
+        }
+        popupRoot.SetActive(false);
         popupPersistent = keepVisible;
-        popupRoot.SetActive(true);
+        StartCoroutine(ScrollViewerComment(message, scrollingCommentRow++ % 3,
+            isTaskComment ? Color.red : Color.white, isTaskComment));
     }
 
     private void CreateRuntimeUi()
@@ -901,7 +924,7 @@ public partial class JikkenCommentStream : MonoBehaviour
             rect => AcceptTask(rect, 0, destination, isTutorialTask));
     }
 
-    private void CreateSelectableTaskComment(string message, Action<RectTransform> onSelected)
+    private RectTransform CreateSelectableTaskComment(string message, Action<RectTransform> onSelected)
     {
         GameObject comment = CreateTextObject("Selectable Task", taskContent,
             message, fontSize, taskTextColor);
@@ -914,7 +937,8 @@ public partial class JikkenCommentStream : MonoBehaviour
         RegisterPendingTask(rect);
         PlayCommentAppearedSound();
         ArrangeComments();
-        ShowPopup(message, taskTextColor, isTaskComment: true);
+        if (!mainStoryIntroRunning) ShowPopup(message, taskTextColor, isTaskComment: true);
+        return rect;
     }
 
     private void AddTutorialHistoryComment(string message, Color color)
@@ -974,6 +998,45 @@ public partial class JikkenCommentStream : MonoBehaviour
             tutorialStep = 5;
     }
 
+    private TextMeshProUGUI activeTaskHeader;
+    private float activeTaskHeaderResumeTime;
+
+    private void UpdateActiveTaskHeader()
+    {
+        if (activeTaskHeader == null || selectedTask == null) return;
+        bool playerCommentVisible = popupRoot != null && popupRoot.activeSelf;
+        bool waitingForTaskComment = mainStoryWaitingSelection > 0 || scrollingTaskCommentCount > 0;
+        if (playerCommentVisible || waitingForTaskComment) activeTaskHeaderResumeTime = Time.time + 0.5f;
+        activeTaskHeader.gameObject.SetActive(!isOpen && !playerCommentVisible && !waitingForTaskComment &&
+            Time.time >= activeTaskHeaderResumeTime);
+    }
+
+    private void ShowActiveTaskHeader(string text)
+    {
+        if (IsTutorialScene || popupRoot == null) return;
+        if (activeTaskHeader == null)
+        {
+            activeTaskHeader = CreateTextObject("Active Task Header", popupRoot.transform.parent,
+                text, 48f, Color.white).GetComponent<TextMeshProUGUI>();
+            activeTaskHeader.raycastTarget = false;
+            activeTaskHeader.fontStyle = FontStyles.Bold;
+            activeTaskHeader.enableAutoSizing = true;
+            activeTaskHeader.fontSizeMin = 30f;
+            activeTaskHeader.fontSizeMax = 48f;
+            activeTaskHeader.outlineColor = Color.black;
+            activeTaskHeader.outlineWidth = 0.06f;
+            RectTransform rect = activeTaskHeader.rectTransform;
+            rect.anchorMin = new Vector2(0.1f, 1f);
+            rect.anchorMax = new Vector2(0.9f, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.anchoredPosition = new Vector2(0f, -60f);
+            rect.sizeDelta = new Vector2(0f, 80f);
+        }
+        activeTaskHeader.text = text;
+        activeTaskHeaderResumeTime = Time.time + 0.5f;
+        activeTaskHeader.gameObject.SetActive(false);
+    }
+
     private void SelectTask(AcceptedTask task)
     {
         if (task == null)
@@ -981,6 +1044,7 @@ public partial class JikkenCommentStream : MonoBehaviour
 
         PlayTaskSelectedSound();
         selectedTask = task;
+        ShowActiveTaskHeader(task.displayText);
         selectedTaskIdleSeconds = 0f;
         selectedTaskActivitySeen = false;
         selectedTaskHintShown = false;
@@ -1389,6 +1453,7 @@ public partial class JikkenCommentStream : MonoBehaviour
         PlayTaskCompletedSound();
         AcceptedTask completedTask = selectedTask;
         selectedTask = null;
+        if (activeTaskHeader != null) activeTaskHeader.gameObject.SetActive(false);
         activeWorldTaskGuidance = null;
         worldTaskGuidanceTimer = 0f;
         playerMovement?.CompleteTask(completedTask.subscriberReward);

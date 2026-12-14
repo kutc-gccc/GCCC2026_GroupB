@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-public class SubjiPlayerMovement : MonoBehaviour
+public partial class SubjiPlayerMovement : MonoBehaviour
 {
     [Header("プレイヤーの設定")]
     [Tooltip("プレイヤーが動く速さ")]
@@ -276,6 +276,7 @@ public class SubjiPlayerMovement : MonoBehaviour
         UpdateDarknessMaterial();
         UpdateSpeedBoost();
         UpdateSubscriberGrowth();
+        UpdateExperimentalWalkAnimation();
     }
 
     void UpdateSubscriberGrowth()
@@ -583,6 +584,7 @@ public class SubjiPlayerMovement : MonoBehaviour
 
     void OnDestroy()
     {
+        DestroyExperimentalWalkSprites();
         if (darknessSprite != null)
             Destroy(darknessSprite);
         if (lightDarknessSprite != null)
